@@ -19,8 +19,8 @@ SHEET_MAP = {
 @st.cache_resource
 def get_client():
     creds_dict = dict(st.secrets["gcp_service_account"])
-    s1 = "https://www." + "https://googleapis.com"
-    s2 = "https://www." + "https://googleapis.com"
+    s1 = "https://www.googleapis.com/auth/spreadsheets"
+    s2 = "https://www.googleapis.com/auth/drive"
     creds = Credentials.from_service_account_info(creds_dict, scopes=[s1, s2])
     return gspread.authorize(creds)
 

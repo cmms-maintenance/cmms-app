@@ -8,6 +8,33 @@ from cloud_reports import render_reports_cloud, render_plans_cloud
 
 st.set_page_config(page_title="CMMS Quản lý Bảo trì", layout="wide")
 
+st.markdown("""
+<style>
+/* Ẩn Fork, icon GitHub và menu 3 chấm góc trên phải */
+[data-testid="stToolbarActions"],
+#MainMenu {
+    display: none !important;
+}
+
+/* Ẩn nút chiếc áo và vương miện Streamlit góc dưới phải */
+.viewerBadge_container__r5tak,
+.styles_viewerBadge__CvC9N,
+[data-testid="manage-app-button"],
+div[class*="viewerBadge"],
+div[class*="StatusWidget"] {
+    display: none !important;
+}
+
+/* Giữ lại nút mở menu thanh bên trái (>) cho điện thoại */
+header[data-testid="stHeader"] {
+    background: transparent !important;
+}
+footer {
+    visibility: hidden !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 if "user" not in st.session_state:
     st.session_state.user = None
 

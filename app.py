@@ -60,6 +60,7 @@ else:
     if menu == "🚨 1. Báo hỏng & Nghiệm thu":
         df_m = read_sheet("Machines")
         df_req = read_sheet("WorkRequests")
+        df_wo = read_sheet("WorkOrders")
 
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Tổng số máy", len(df_m))
@@ -77,17 +78,18 @@ else:
                 priority = col2.selectbox("Mức độ ưu tiên", ["High", "Medium", "Low"])
                 issue = st.text_area("Mô tả sự cố *")
                 notes = st.text_input("Ghi chú thêm")
-                img_file = st.file_uploader("📸 Chụp ảnh sự cố (Lưu Google Drive)", type=["jpg", "jpeg", "png"])
+                img_file = st.file_uploader("📸 Chụp ảnh sự cố (Lưu vào CMMS_Images)", type=["jpg", "jpeg", "png"])
 
                 if st.form_submit_button("Gửi phiếu báo hỏng"):
                     if issue.strip():
                         m_id = m_choice.split(" - ")[0].strip()
                         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                         req_id = f"WR{datetime.now().strftime('%d%m%y-%H%M%S')}"
-                        img_link = upload_image_to_drive(img_file, f"{req_id}_before.jpg") if img_file else ""
+                        with st.spinner("Đang tải ảnh lên thư mục CMMS_Images..."):
+                            img_link = upload_image_to_drive(img_file, f"{req_id}_before.jpg") if img_file else ""
                         append_row("WorkRequests", [req_id, m_id, u['id'], now_str, issue, img_link, priority, "Pending", "", notes])
                         update_cell_by_id("Machines", "MachineID", m_id, "Status", "Đang Hỏng")
-                        st.success(f"✅ Đã tạo phiếu {req_id} thành công!")
+                        st.success(f"✅ Đã tạo phiếu {req_id} và lưu ảnh vào CMMS_Images!")
                         st.rerun()
                     else:
                         st.error("Vui lòng nhập mô tả sự cố!")
@@ -99,6 +101,18 @@ else:
                 sel_v = st.selectbox("Chọn máy Bảo trì đã sửa xong, chờ Sản xuất xác nhận:", v_opts)
                 v_req_id = sel_v.split("|")[0].strip()
                 v_row = verify_df[verify_df["RequestID"].astype(str) == v_req_id].iloc[0]
+
+                wo_match = df_wo[df_wo["RequestID"].astype(str) == v_req_id] if not df_wo.empty else pd.DataFrame()
+                img_before = str(v_row.get("Attachment", "")).strip()
+                img_after = str(wo_match.iloc[-1].get("Attachment2", "")).strip() if not wo_match.empty else ""
+
+                if img_before or img_after:
+                    ci1, ci2 = st.columns(2)
+                    if img_before.startswith("http"):
+                        ci1.image(img_before, caption="📸 Ảnh hiện trạng hư hỏng", width=320)
+                    if img_after.startswith("http"):
+                        ci2.image(img_after, caption="📸 Ảnh sau khi sửa chữa", width=320)
+
                 v_note = st.text_input("Nhận xét tình trạng máy sau chạy thử:", value="Máy hoạt động ổn định")
                 col_ok, col_no = st.columns(2)
                 if col_ok.button("✅ Xác nhận ĐẠT & Đóng phiếu", type="primary"):
@@ -116,7 +130,11 @@ else:
                 st.info("Hiện không có máy nào đang chờ Sản xuất nghiệm thu.")
 
         st.subheader("📋 Danh sách phiếu báo hỏng")
-        st.dataframe(df_req, use_container_width=True)
+        st.dataframe(
+            df_req,
+            column_config={"Attachment": st.column_config.ImageColumn("Ảnh sự cố", width="small")},
+            use_container_width=True
+        )
 
     elif menu == "🔧 2. Lệnh sửa chữa":
         render_workorders_cloud(u)

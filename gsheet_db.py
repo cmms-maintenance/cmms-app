@@ -1,15 +1,13 @@
 ﻿import streamlit as st
 import pandas as pd
 import gspread
+import requests
+import base64
 from google.oauth2.service_account import Credentials
-import io
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload
-
-DRIVE_FOLDER_ID = "1zzpmJilu-DcKR26iG7m6vM08qOPKJnUF"
-
 
 SHEET_ID = "10Vk2ghm_XATI08_fuTw-FtnyscqevImH4eomDTGUBV8"
+SCRIPT_ID = "AKfycbxGkiUkkTcNHa8Hdlte2AdFMWDlvFva9ernbMDjg3nclmG8VtjzJVSHj0mF0N2hM8AlSA"
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxGkiUkkTcNHa8Hdlte2AdFMWDlvFva9ernbMDjg3nclmG8VtjzJVSHj0mF0N2hM8AlSA/exec"
 
 SHEET_MAP = {
     "Machines": "Assets_Machines",
@@ -34,27 +32,30 @@ def upload_image_to_drive(uploaded_file, filename):
     if uploaded_file is None:
         return ""
     try:
-        creds = get_client().auth
-        drive_service = build("drive", "v3", credentials=creds)
-        file_metadata = {"name": filename, "parents": [DRIVE_FOLDER_ID]}
-        media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getbuffer()), mimetype=uploaded_file.type, resumable=True)
-        file = drive_service.files().create(body=file_metadata, media_body=media, fields="id, webViewLink").execute()
-        drive_service.permissions().create(fileId=file.get("id"), body={"type": "anyone", "role": "reader"}).execute()
-        return file.get("webViewLink", "")
+        b64_img = base64.b64encode(uploaded_file.getvalue()).decode("utf-8")
+        res = requests.post(
+            APPS_SCRIPT_URL,
+            json={"image": b64_img, "filename": filename, "mimeType": uploaded_file.type},
+            timeout=25
+        )
+        data = res.json()
+        if data.get("status") == "success":
+            return data["url"]
+        else:
+            st.warning(f"Lỗi lưu ảnh Drive: {data.get('message')}")
+            return ""
     except Exception as e:
-        st.warning(f"Không thể tải ảnh lên Drive: {e}")
+        st.warning(f"Không thể gửi ảnh lên Drive: {e}")
         return ""
 
 def get_sheet(sheet_name):
     real_name = SHEET_MAP.get(sheet_name, sheet_name)
-    client = get_client()
-    return client.open_by_key(SHEET_ID).worksheet(real_name)
+    return get_client().open_by_key(SHEET_ID).worksheet(real_name)
 
 @st.cache_data(ttl=15)
 def read_sheet(sheet_name):
     ws = get_sheet(sheet_name)
-    data = ws.get_all_records()
-    return pd.DataFrame(data)
+    return pd.DataFrame(ws.get_all_records())
 
 def append_row(sheet_name, row_values):
     ws = get_sheet(sheet_name)

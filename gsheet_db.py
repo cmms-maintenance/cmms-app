@@ -1,7 +1,13 @@
-import streamlit as st
+﻿import streamlit as st
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
+import io
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaIoBaseUpload
+
+DRIVE_FOLDER_ID = "1zzpmJilu-DcKR26iG7m6vM08qOPKJnUF"
+
 
 SHEET_ID = "10Vk2ghm_XATI08_fuTw-FtnyscqevImH4eomDTGUBV8"
 
@@ -23,6 +29,21 @@ def get_client():
     s2 = "https://www.googleapis.com/auth/drive"
     creds = Credentials.from_service_account_info(creds_dict, scopes=[s1, s2])
     return gspread.authorize(creds)
+
+def upload_image_to_drive(uploaded_file, filename):
+    if uploaded_file is None:
+        return ""
+    try:
+        creds = get_client().auth
+        drive_service = build("drive", "v3", credentials=creds)
+        file_metadata = {"name": filename, "parents": [DRIVE_FOLDER_ID]}
+        media = MediaIoBaseUpload(io.BytesIO(uploaded_file.getbuffer()), mimetype=uploaded_file.type, resumable=True)
+        file = drive_service.files().create(body=file_metadata, media_body=media, fields="id, webViewLink").execute()
+        drive_service.permissions().create(fileId=file.get("id"), body={"type": "anyone", "role": "reader"}).execute()
+        return file.get("webViewLink", "")
+    except Exception as e:
+        st.warning(f"Không thể tải ảnh lên Drive: {e}")
+        return ""
 
 def get_sheet(sheet_name):
     real_name = SHEET_MAP.get(sheet_name, sheet_name)

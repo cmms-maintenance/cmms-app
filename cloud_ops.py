@@ -1,7 +1,7 @@
 ﻿import streamlit as st
 import pandas as pd
 from datetime import datetime
-from gsheet_db import read_sheet, append_row, update_cell_by_id, update_row_by_id, delete_row_by_id
+from gsheet_db import read_sheet, append_row, update_cell_by_id, update_row_by_id, delete_row_by_id, upload_image_to_drive
 
 def render_parts_cloud(u):
     st.header("QUẢN LÝ KHO VẬT TƯ PHỤ TÙNG")
@@ -12,7 +12,6 @@ def render_parts_cloud(u):
         df_show = df_p[df_p.apply(lambda r: search.lower() in str(r).lower(), axis=1)] if search else df_p
         st.dataframe(df_show, use_container_width=True)
 
-        # Cảnh báo vật tư dưới tồn tối thiểu
         df_p["QtyNum"] = pd.to_numeric(df_p["Quantity"], errors="coerce").fillna(0)
         df_p["MinNum"] = pd.to_numeric(df_p["MinStock"], errors="coerce").fillna(0)
         low_stock = df_p[df_p["QtyNum"] <= df_p["MinNum"]]
@@ -104,32 +103,41 @@ def render_workorders_cloud(u):
             req_id = sel.split("|")[0].strip()
             row = pending[pending["RequestID"].astype(str) == req_id].iloc[0]
 
+            if str(row.get("Attachment", "")).strip():
+                st.markdown(f"🖼️ [Xem ảnh sự cố ban đầu của sản xuất]({row['Attachment']})")
+
             p_opts = ["Không dùng vật tư"] + ([f"{r['PartID']} - {r['PartName']} (Tồn: {r['Quantity']})" for _, r in df_p.iterrows()] if not df_p.empty else [])
             with st.form("wo_from_req"):
                 action = st.text_input("Biện pháp khắc phục *")
                 c1, c2 = st.columns(2)
                 p_choice = c1.selectbox("Vật tư sử dụng", p_opts)
                 p_qty = c2.number_input("Số lượng xuất kho", min_value=0.0, step=1.0)
-                if st.form_submit_button("✅ Hoàn thành & Đóng phiếu"):
-                    end_dt = datetime.now()
-                    try:
-                        start_dt = datetime.strptime(str(row['DateTimeStart'])[:19], "%Y-%m-%d %H:%M:%S")
-                        downtime = round(max((end_dt - start_dt).total_seconds() / 3600, 0), 2)
-                    except Exception:
-                        downtime = 0.0
+                img2_file = st.file_uploader("📸 Chụp ảnh sau khi sửa xong (Lưu Drive)", type=["jpg", "jpeg", "png"])
 
-                    wo_id = f"WO{end_dt.strftime('%d%m%y-%H%M%S')}"
-                    if p_choice != "Không dùng vật tư" and p_qty > 0:
-                        p_id = p_choice.split(" - ")[0].strip()
-                        cur_qty = float(pd.to_numeric(df_p[df_p["PartID"].astype(str) == p_id]["Quantity"].values[0], errors="coerce") or 0)
-                        update_cell_by_id("Parts", "PartID", p_id, "Quantity", max(cur_qty - p_qty, 0))
-                        append_row("WorkOrder_Parts", [f"WOP-{end_dt.strftime('%H%M%S')}", wo_id, p_id, p_qty, ""])
+                if st.form_submit_button("✅ Sửa xong & Chuyển Sản xuất nghiệm thu"):
+                    if action.strip():
+                        end_dt = datetime.now()
+                        try:
+                            start_dt = datetime.strptime(str(row['DateTimeStart'])[:19], "%Y-%m-%d %H:%M:%S")
+                            downtime = round(max((end_dt - start_dt).total_seconds() / 3600, 0), 2)
+                        except Exception:
+                            downtime = 0.0
 
-                    append_row("WorkOrders", [wo_id, "", req_id, row['MachineID'], u['id'], row['IssueDescription'], row.get('Attachment', ''), "", str(row['DateTimeStart']), end_dt.strftime("%Y-%m-%d %H:%M:%S"), action, downtime, "Closed"])
-                    update_cell_by_id("WorkRequests", "RequestID", req_id, "Status", "Closed")
-                    update_cell_by_id("Machines", "MachineID", row['MachineID'], "Status", "Bình Thường")
-                    st.success(f"Đã đóng lệnh {wo_id}! Downtime: {downtime} giờ.")
-                    st.rerun()
+                        wo_id = f"WO{end_dt.strftime('%d%m%y-%H%M%S')}"
+                        img2_link = upload_image_to_drive(img2_file, f"{wo_id}_after.jpg") if img2_file else ""
+
+                        if p_choice != "Không dùng vật tư" and p_qty > 0:
+                            p_id = p_choice.split(" - ")[0].strip()
+                            cur_qty = float(pd.to_numeric(df_p[df_p["PartID"].astype(str) == p_id]["Quantity"].values[0], errors="coerce") or 0)
+                            update_cell_by_id("Parts", "PartID", p_id, "Quantity", max(cur_qty - p_qty, 0))
+                            append_row("WorkOrder_Parts", [f"WOP-{end_dt.strftime('%H%M%S')}", wo_id, p_id, p_qty, ""])
+
+                        append_row("WorkOrders", [wo_id, "", req_id, row['MachineID'], u['id'], row['IssueDescription'], row.get('Attachment', ''), img2_link, str(row['DateTimeStart']), end_dt.strftime("%Y-%m-%d %H:%M:%S"), action, downtime, "Closed"])
+                        update_cell_by_id("WorkRequests", "RequestID", req_id, "Status", "Pending Verification")
+                        st.success(f"Đã lưu lệnh {wo_id} và chuyển sang chờ Sản xuất nghiệm thu!")
+                        st.rerun()
+                    else:
+                        st.error("Vui lòng nhập biện pháp khắc phục!")
         else:
             st.info("Hiện không có phiếu báo hỏng nào đang chờ xử lý.")
 
@@ -158,8 +166,6 @@ def render_workorders_cloud(u):
             wrow = df_wo[df_wo["WorkOrderID"].astype(str) == wid].iloc[0]
             with st.form("edit_wo_form"):
                 e_issue = st.text_input("Mô tả lỗi", value=str(wrow.get("IssueDescription", "")))
-
-
                 e_action = st.text_input("Biện pháp khắc phục", value=str(wrow.get("ActionTaken", "")))
                 c1, c2 = st.columns(2)
                 e_dt = c1.number_input("Giờ dừng máy (DowntimeHours)", value=float(pd.to_numeric(wrow.get("DowntimeHours", 0), errors="coerce") or 0), step=0.1)

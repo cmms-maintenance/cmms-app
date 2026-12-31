@@ -123,7 +123,7 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 
-        tab_bao, tab_nghiemthu = st.tabs(["🚨 Tạo phiếu báo hỏng mới", "✅ Nghiệm thu sau sửa chữa (Bước 2)"])
+ tab_bao, tab_nghiemthu = st.tabs(["🚨 Tạo phiếu báo hỏng mới", "✅ Nghiệm thu sau sửa chữa (Bước 2)"])
 
         with tab_bao:
             m_list = [f"{r['MachineID']} - {r['MachineName']} ({r['Department']})" for _, r in df_m.iterrows()] if not df_m.empty else []

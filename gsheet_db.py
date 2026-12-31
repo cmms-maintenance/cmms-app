@@ -1,21 +1,33 @@
-﻿import streamlit as st
+import streamlit as st
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
 
 SHEET_ID = "10Vk2ghm_XATI08_fuTw-FtnyscqevImH4eomDTGUBV8"
 
+SHEET_MAP = {
+    "Machines": "Assets_Machines",
+    "Plans": "Maintenance_Plan",
+    "Tasks": "Maintenance_Tasks",
+    "Parts": "SpareParts_Inventory",
+    "WorkRequests": "Work_Request",
+    "WorkOrders": "Work_Order",
+    "Staff": "Staff_Assignment",
+    "WorkOrder_Parts": "WO_SpareParts"
+}
+
 @st.cache_resource
 def get_client():
     creds_dict = dict(st.secrets["gcp_service_account"])
-    s1 = "https://www.googleapis.com" + "/auth/spreadsheets"
-    s2 = "https://www.googleapis.com" + "/auth/drive"
+    s1 = "https://googleapis.com" + "/auth/spreadsheets"
+    s2 = "https://googleapis.com" + "/auth/drive"
     creds = Credentials.from_service_account_info(creds_dict, scopes=[s1, s2])
     return gspread.authorize(creds)
 
 def get_sheet(sheet_name):
+    real_name = SHEET_MAP.get(sheet_name, sheet_name)
     client = get_client()
-    return client.open_by_key(SHEET_ID).worksheet(sheet_name)
+    return client.open_by_key(SHEET_ID).worksheet(real_name)
 
 @st.cache_data(ttl=15)
 def read_sheet(sheet_name):

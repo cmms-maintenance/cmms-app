@@ -96,11 +96,32 @@ else:
         df_req = read_sheet("WorkRequests")
         df_wo = read_sheet("WorkOrders")
 
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Tổng số máy", len(df_m))
-        c2.metric("Máy đang hỏng", len(df_m[df_m["Status"].astype(str) == "Đang Hỏng"]) if not df_m.empty else 0)
-        c3.metric("Chờ Bảo trì sửa", len(df_req[df_req["Status"].astype(str) == "Pending"]) if not df_req.empty else 0)
-        c4.metric("Chờ SX nghiệm thu", len(df_req[df_req["Status"].astype(str) == "Pending Verification"]) if not df_req.empty else 0)
+tot_m = len(df_m)
+err_m = len(df_m[df_m["Status"].astype(str) == "Đang Hỏng"]) if not df_m.empty else 0
+pend_r = len(df_req[df_req["Status"].astype(str) == "Pending"]) if not df_req.empty else 0
+ver_r = len(df_req[df_req["Status"].astype(str) == "Pending Verification"]) if not df_req.empty else 0
+
+st.markdown(f"""
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+  <div style="background:#F0F4F8; padding:10px 12px; border-radius:8px; border-left:4px solid #0052CC;">
+    <div style="font-size:12px; color:#5E6C84;">Tổng số máy</div>
+    <div style="font-size:22px; font-weight:700; color:#172B4D;">{tot_m}</div>
+  </div>
+  <div style="background:#FFF0F0; padding:10px 12px; border-radius:8px; border-left:4px solid #DE350B;">
+    <div style="font-size:12px; color:#5E6C84;">Máy đang hỏng</div>
+    <div style="font-size:22px; font-weight:700; color:#DE350B;">{err_m}</div>
+  </div>
+  <div style="background:#FFFAE6; padding:10px 12px; border-radius:8px; border-left:4px solid #FF991F;">
+    <div style="font-size:12px; color:#5E6C84;">Chờ Bảo trì sửa</div>
+    <div style="font-size:22px; font-weight:700; color:#B65C02;">{pend_r}</div>
+  </div>
+  <div style="background:#E3FCEF; padding:10px 12px; border-radius:8px; border-left:4px solid #00875A;">
+    <div style="font-size:12px; color:#5E6C84;">Chờ SX nghiệm thu</div>
+    <div style="font-size:22px; font-weight:700; color:#006644;">{ver_r}</div>
+  </div>
+</div>
+""", unsafe_allow_html=True)
+
 
         tab_bao, tab_nghiemthu = st.tabs(["🚨 Tạo phiếu báo hỏng mới", "✅ Nghiệm thu sau sửa chữa (Bước 2)"])
 

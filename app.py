@@ -10,19 +10,26 @@ st.set_page_config(page_title="CMMS Quản lý Bảo trì", layout="wide")
 
 st.markdown("""
 <style>
-/* Ẩn Fork, icon GitHub và menu 3 chấm góc trên phải */
+/* 1. Ẩn Fork, icon GitHub và menu 3 chấm góc trên phải */
 [data-testid="stToolbarActions"],
+[data-testid="stActionButtonIcon"],
 #MainMenu {
     display: none !important;
 }
 
-/* Ẩn nút chiếc áo và vương miện Streamlit góc dưới phải */
-.viewerBadge_container__r5tak,
-.styles_viewerBadge__CvC9N,
+/* 2. Ẩn triệt để nút chiếc áo & vương miện Streamlit góc dưới phải (Streamlit v1.69+) */
 [data-testid="manage-app-button"],
+.stAppDeployButton,
 div[class*="viewerBadge"],
-div[class*="StatusWidget"] {
+div[class*="StatusWidget"],
+div[class*="_profileContainer"],
+div[class*="_terminalButton"],
+a[href*="streamlit.io/cloud"],
+a[href*="share.streamlit.io"] {
     display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 /* Giữ lại nút mở menu thanh bên trái (>) cho điện thoại */
@@ -30,7 +37,7 @@ header[data-testid="stHeader"] {
     background: transparent !important;
 }
 footer {
-    visibility: hidden !important;
+    display: none !important;
 }
 </style>
 """, unsafe_allow_html=True)

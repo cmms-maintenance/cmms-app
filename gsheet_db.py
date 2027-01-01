@@ -52,7 +52,7 @@ def get_sheet(sheet_name):
 @st.cache_data(ttl=120)
 def read_sheet(sheet_name):
     ws = get_sheet(sheet_name)
-    return pd.DataFrame(ws.get_all_records(value_render_option="UNFORMATTED_VALUE"))
+    return pd.DataFrame(ws.get_all_records())
 
 def append_row(sheet_name, row_values):
     ws = get_sheet(sheet_name)

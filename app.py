@@ -120,7 +120,7 @@ else:
         <div style="font-size:22px; font-weight:700; color:#006644;">{ver_r}</div>
       </div>
     </div>
-    """, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 
 
     tab_bao, tab_nghiemthu = st.tabs(["🚨 Tạo phiếu báo hỏng mới", "✅ Nghiệm thu sau sửa chữa (Bước 2)"])

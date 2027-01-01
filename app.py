@@ -1,4 +1,4 @@
-﻿import streamlit as st
+import streamlit as st
 import pandas as pd
 from datetime import datetime
 from gsheet_db import read_sheet, append_row, update_cell_by_id, upload_image_to_drive
@@ -23,7 +23,7 @@ if st.session_state.user is None:
     st.title("🔐 ĐĂNG NHẬP HỆ THỐNG BẢO TRÌ (CMMS)")
     df_staff = read_sheet("Staff")
     active_staff = df_staff[df_staff["Status"].astype(str) == "Active"] if not df_staff.empty else pd.DataFrame()
-    
+
     with st.form("login_form"):
         if not active_staff.empty:
             staff_opts = [f"{r['FullName']} ({r['StaffID']})" for _, r in active_staff.iterrows()]
@@ -31,7 +31,7 @@ if st.session_state.user is None:
         else:
             selected_user = ""
             st.warning("Chưa có danh sách nhân sự hoạt động.")
-            
+
         password = st.text_input("Mật khẩu", type="password")
         if st.form_submit_button("Đăng nhập"):
             if selected_user:
@@ -177,9 +177,4 @@ else:
         render_plans_cloud(u)
     elif menu == "📦 4. Kho vật tư":
         render_parts_cloud(u)
-elif menu == "📊 5. Báo cáo & Xuất Excel":
-render_reports_cloud(u)
-elif menu == "🏭 6. Quản lý Máy móc":
-render_machines_cloud(u)
-elif menu == "👥 7. Quản lý Nhân sự":
-render_staff_cloud(u)
+    elif menu == "📊 5. Báo cáo & Xuất Excel":

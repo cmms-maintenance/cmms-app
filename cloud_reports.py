@@ -1,4 +1,4 @@
-﻿import streamlit as st
+import streamlit as st
 import pandas as pd
 import io
 from datetime import datetime, date
@@ -8,67 +8,142 @@ def render_reports_cloud(u):
     st.header("BÁO CÁO DOWNTIME, TỶ LỆ SẴN SÀNG & LÝ LỊCH MÁY")
     df_m = read_sheet("Machines")
     df_wo = read_sheet("WorkOrders")
-    df_wop = read_sheet("WorkOrder_Parts")
-    df_p = read_sheet("Parts")
+    try:
+        df_plan_h = read_sheet("Planned")
+    except Exception:
+        df_plan_h = pd.DataFrame()
 
-    tab1, tab2, tab3 = st.tabs(["📊 Thống kê theo khoảng thời gian", "📖 Sổ lý lịch sửa chữa từng máy", "📥 Xuất toàn bộ dữ liệu gốc"])
+    tab1, tab2, tab3 = st.tabs(["📊 Thống kê theo Tháng / Năm", "📖 Sổ lý lịch sửa chữa từng máy", "📥 Xuất toàn bộ dữ liệu gốc"])
 
     with tab1:
-        c1, c2, c3 = st.columns(3)
-        start_d = c1.date_input("Từ ngày:", value=date(2025, 1, 1))
-        end_d = c2.date_input("Đến ngày:", value=date.today())
-        dept_list = ["Tất cả"] + (sorted(df_m["Department"].astype(str).unique().tolist()) if not df_m.empty else [])
-        sel_dept = c3.selectbox("Tổ sản xuất:", dept_list)
+        # 1. Chọn chế độ xem Theo Tháng hoặc Cả Năm
+        c_mode, c_year, c_month = st.columns(3)
+        view_mode = c_mode.selectbox("Kỳ báo cáo:", ["Theo Tháng", "Theo Năm"])
+        
+        # Lấy danh sách năm từ dữ liệu
+        avail_years = [2025, 2026, 2027]
+        sel_year = c_year.selectbox("Chọn Năm:", avail_years, index=2 if datetime.now().year == 2027 else 1)
+        
+        if view_mode == "Theo Tháng":
+            sel_month = c_month.selectbox("Chọn Tháng:", list(range(1, 13)), index=datetime.now().month - 1)
+            target_cols = [f"{sel_year}-{sel_month:02d}"]
+            period_label = f"Thang_{sel_month:02d}_{sel_year}"
+        else:
+            sel_month = None
+            target_cols = [f"{sel_year}-{m:02d}" for m in range(1, 13)]
+            period_label = f"Nam_{sel_year}"
 
-        days_count = max((end_d - start_d).days + 1, 1)
-        planned_hours = round(days_count * 24 * 0.8, 1)  # Quy chuẩn 80% thời gian lịch (tương đương 576h/30 ngày)
+        # 2. Bộ lọc Tổ sản xuất & Mã máy (All hoặc từng máy)
+        c_dept, c_mach, c_sort = st.columns(3)
+        dept_list = ["All"] + (sorted(df_m["Department"].astype(str).unique().tolist()) if not df_m.empty else [])
+        sel_dept = c_dept.selectbox("Lọc theo Tổ:", dept_list)
 
-        if not df_m.empty:
+        df_m_filtered = df_m.copy() if not df_m.empty else pd.DataFrame()
+        if not df_m_filtered.empty and sel_dept != "All":
+            df_m_filtered = df_m_filtered[df_m_filtered["Department"].astype(str) == sel_dept]
+
+        mach_opts = ["All"] + ([f"{r['MachineID']} - {r['MachineName']}" for _, r in df_m_filtered.iterrows()] if not df_m_filtered.empty else [])
+        sel_mach = c_mach.selectbox("Lọc theo Mã máy:", mach_opts)
+        
+        sort_by = c_sort.selectbox("Sắp xếp theo:", ["Downtime giảm dần", "Availability tăng dần", "Mã máy (A-Z)"])
+
+        if not df_m_filtered.empty:
+            if sel_mach != "All":
+                m_code = sel_mach.split(" - ")[0].strip()
+                df_m_filtered = df_m_filtered[df_m_filtered["MachineID"].astype(str).str.strip() == m_code]
+
+            # Tính tổng PlannedHours từ sheet Planned_Hours
+            plan_map = {}
+            if not df_plan_h.empty and "MachineID" in df_plan_h.columns:
+                valid_cols = [col for col in target_cols if col in df_plan_h.columns]
+                for _, r in df_plan_h.iterrows():
+                    mid_key = str(r["MachineID"]).strip()
+                    tot_p = sum(float(pd.to_numeric(r[col], errors="coerce") or 0) for col in valid_cols)
+                    plan_map[mid_key] = tot_p
+
+            df_m_filtered["PlannedHours"] = df_m_filtered["MachineID"].astype(str).str.strip().map(plan_map).fillna(0)
+
+            # Lọc WorkOrders theo đúng Tháng hoặc Năm đã chọn
             df_wo_f = df_wo.copy() if not df_wo.empty else pd.DataFrame(columns=["MachineID", "DateTimeStart", "DowntimeHours"])
             if not df_wo_f.empty:
-                df_wo_f["DateOnly"] = pd.to_datetime(df_wo_f["DateTimeStart"], errors="coerce").dt.date
-                df_wo_f = df_wo_f[(df_wo_f["DateOnly"] >= start_d) & (df_wo_f["DateOnly"] <= end_d)]
+                dt_series = pd.to_datetime(df_wo_f["DateTimeStart"], errors="coerce")
+                if view_mode == "Theo Tháng":
+                    df_wo_f = df_wo_f[(dt_series.dt.year == sel_year) & (dt_series.dt.month == sel_month)]
+                else:
+                    df_wo_f = df_wo_f[dt_series.dt.year == sel_year]
+
+                if sel_mach != "All":
+                    df_wo_f = df_wo_f[df_wo_f["MachineID"].astype(str).str.strip() == m_code]
+                elif sel_dept != "All":
+                    valid_mids = df_m_filtered["MachineID"].astype(str).str.strip().tolist()
+                    df_wo_f = df_wo_f[df_wo_f["MachineID"].astype(str).str.strip().isin(valid_mids)]
+
                 df_wo_f["DowntimeHours"] = pd.to_numeric(df_wo_f["DowntimeHours"], errors="coerce").fillna(0)
                 dt_sum = df_wo_f.groupby("MachineID")["DowntimeHours"].sum().reset_index()
+                dt_sum["MachineID"] = dt_sum["MachineID"].astype(str).str.strip()
             else:
                 dt_sum = pd.DataFrame(columns=["MachineID", "DowntimeHours"])
 
-            df_rep = pd.merge(df_m[["MachineID", "MachineName", "Department", "Status"]], dt_sum, on="MachineID", how="left").fillna({"DowntimeHours": 0})
-            if sel_dept != "Tất cả":
-                df_rep = df_rep[df_rep["Department"].astype(str) == sel_dept]
+            df_m_filtered["MachineID"] = df_m_filtered["MachineID"].astype(str).str.strip()
+            df_rep = pd.merge(
+                df_m_filtered[["MachineID", "MachineName", "Department", "PlannedHours"]],
+                dt_sum,
+                on="MachineID",
+                how="left"
+            ).fillna({"DowntimeHours": 0})
 
-            df_rep["PlannedHours"] = planned_hours
-            df_rep["Availability (%)"] = (((planned_hours - df_rep["DowntimeHours"]) * 100) / planned_hours).clip(lower=0).round(2)
-            df_rep = df_rep.sort_values("DowntimeHours", ascending=False)
+            # Tính Availability (%) = (PlannedHours - DowntimeHours) * 100 / PlannedHours
+            def calc_avail(row):
+                p = row["PlannedHours"]
+                d = row["DowntimeHours"]
+                if p <= 0:
+                    return 0.0
+                return round(max(((p - d) * 100) / p, 0.0), 2)
 
-            st.caption(f"Thời gian kế hoạch tính trên **{days_count} ngày** ({planned_hours} giờ/máy).")
+            df_rep["Availability (%)"] = df_rep.apply(calc_avail, axis=1)
+
+            # Áp dụng sắp xếp
+            if sort_by == "Downtime giảm dần":
+                df_rep = df_rep.sort_values("DowntimeHours", ascending=False)
+            elif sort_by == "Availability tăng dần":
+                df_rep = df_rep.sort_values("Availability (%)", ascending=True)
+            else:
+                df_rep = df_rep.sort_values("MachineID", ascending=True)
+
             st.dataframe(df_rep, use_container_width=True)
 
+            # Xuất Excel đúng dữ liệu đã lọc và sắp xếp
             out_rep = io.BytesIO()
             with pd.ExcelWriter(out_rep, engine="openpyxl") as writer:
-                df_rep.to_excel(writer, sheet_name="BaoCao_Downtime", index=False)
+                df_rep.to_excel(writer, sheet_name="TongHop_Availability", index=False)
                 if not df_wo_f.empty:
-                    df_wo_f.drop(columns=["DateOnly"], errors="ignore").to_excel(writer, sheet_name="ChiTiet_LenhSuaChua", index=False)
+                    df_wo_f.to_excel(writer, sheet_name="ChiTiet_DungMay", index=False)
+
+            mach_tag = m_code if sel_mach != "All" else sel_dept
             st.download_button(
-                label=f"⬇️ Xuất Excel Báo cáo ({start_d.strftime('%d%m%Y')} - {end_d.strftime('%d%m%Y')})",
+                label=f"⬇️ Xuất Excel Báo cáo ({period_label} - {mach_tag})",
                 data=out_rep.getvalue(),
-                file_name=f"BaoCao_BaoTri_{start_d.strftime('%d%m%Y')}_{end_d.strftime('%d%m%Y')}.xlsx"
+                file_name=f"BaoCao_{period_label}_{mach_tag}.xlsx"
             )
 
     with tab2:
         if not df_m.empty:
             m_sel = st.selectbox("Chọn máy cần xem sổ lý lịch:", [f"{r['MachineID']} - {r['MachineName']}" for _, r in df_m.iterrows()])
             mid = m_sel.split(" - ")[0].strip()
-            m_wo = df_wo[df_wo["MachineID"].astype(str) == mid] if not df_wo.empty else pd.DataFrame()
-            st.write(f"**Tổng số lần sửa chữa:** {len(m_wo)} lần | **Tổng giờ dừng máy tích lũy:** {round(pd.to_numeric(m_wo['DowntimeHours'], errors='coerce').fillna(0).sum(), 2) if not m_wo.empty else 0} giờ")
+            m_wo = df_wo[df_wo["MachineID"].astype(str).str.strip() == mid] if not df_wo.empty else pd.DataFrame()
+            tot_dt = round(pd.to_numeric(m_wo["DowntimeHours"], errors="coerce").fillna(0).sum(), 2) if not m_wo.empty else 0
+            st.write(f"**Tổng số lần sửa chữa:** {len(m_wo)} lần | **Tổng giờ dừng máy tích lũy:** {tot_dt} giờ")
             st.dataframe(m_wo, use_container_width=True)
 
     with tab3:
-        st.write("Tải về toàn bộ dữ liệu gốc của tất cả 8 bảng trên Google Trang tính:")
+        st.write("Tải về toàn bộ dữ liệu gốc của tất cả các bảng trên Google Trang tính:")
         out_all = io.BytesIO()
         with pd.ExcelWriter(out_all, engine="openpyxl") as writer:
-            for sh in ["Machines", "Plans", "Tasks", "Parts", "WorkRequests", "WorkOrders", "Staff", "WorkOrder_Parts"]:
-                read_sheet(sh).to_excel(writer, sheet_name=sh, index=False)
+            for sh in ["Machines", "Plans", "Tasks", "Parts", "WorkRequests", "WorkOrders", "Staff", "WorkOrder_Parts", "Planned"]:
+                try:
+                    read_sheet(sh).to_excel(writer, sheet_name=sh, index=False)
+                except Exception:
+                    pass
         st.download_button("⬇️ Tải xuống Toàn bộ dữ liệu (.xlsx)", data=out_all.getvalue(), file_name=f"CMMS_FullData_{datetime.now().strftime('%d%m%Y')}.xlsx")
 
 def render_plans_cloud(u):

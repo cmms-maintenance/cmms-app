@@ -178,3 +178,9 @@ else:
     elif menu == "📦 4. Kho vật tư":
         render_parts_cloud(u)
     elif menu == "📊 5. Báo cáo & Xuất Excel":
+    elif menu == "📊 5. Báo cáo & Xuất Excel":
+        render_reports_cloud(u)
+    elif menu == "🏭 6. Quản lý Máy móc":
+        render_machines_cloud(u)
+    elif menu == "👥 7. Quản lý Nhân sự":
+        render_staff_cloud(u)

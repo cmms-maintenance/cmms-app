@@ -194,14 +194,14 @@ def render_plans_cloud(u):
     st.dataframe(df_pl, use_container_width=True)
     if not df_pl.empty and u["role"] in ["Admin", "Maintenance"]:
         with st.expander("✅ Cập nhật ngày bảo trì tiếp theo (Hoàn thành kỳ bảo dưỡng)"):
-        pl_opts = [f"{r['PlanID']} | {r['MachineID']} - {r['PlanName']}" for _, r in df_pl.iterrows()]
-        sel_pl = st.selectbox("Chọn kế hoạch vừa thực hiện xong:", pl_opts)
-        pid = sel_pl.split("|")[0].strip()
-        next_d = st.date_input("Chọn ngày bảo trì kỳ tiếp theo (NextDueDate):", value=date.today())
-        if st.button("Lưu cập nhật kỳ bảo trì"):
-            update_row_by_id("Plans", "PlanID", pid, {"NextDueDate": next_d.strftime("%Y-%m-%d"), "Status": "Active"})
-            st.success(f"Đã cập nhật lịch bảo trì tiếp theo cho {pid}!")
-            st.rerun()
+            pl_opts = [f"{r['PlanID']} | {r['MachineID']} - {r['PlanName']}" for _, r in df_pl.iterrows()]
+            sel_pl = st.selectbox("Chọn kế hoạch vừa thực hiện xong:", pl_opts)
+            pid = sel_pl.split("|")[0].strip()
+            next_d = st.date_input("Chọn ngày bảo trì kỳ tiếp theo (NextDueDate):", value=date.today())
+            if st.button("Lưu cập nhật kỳ bảo trì"):
+                update_row_by_id("Plans", "PlanID", pid, {"NextDueDate": next_d.strftime("%Y-%m-%d"), "Status": "Active"})
+                st.success(f"Đã cập nhật lịch bảo trì tiếp theo cho {pid}!")
+                st.rerun()
     st.subheader("Chi tiết Hạng mục kiểm tra (Maintenance_Tasks)")
     st.dataframe(df_tk, use_container_width=True)
     

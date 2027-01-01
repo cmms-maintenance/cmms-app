@@ -6,7 +6,7 @@ import base64
 from google.oauth2.service_account import Credentials
 
 SHEET_ID = "10Vk2ghm_XATI08_fuTw-FtnyscqevImH4eomDTGUBV8"
-APPS_SCRIPT_URL = "https://google.com"
+APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxGkiUkkTcNHa8Hdlte2AdFMWDlvFva9ernbMDjg3nclmG8VtjzJVSHj0mF0N2hM8AlSA/exec"
 
 SHEET_MAP = {
     "Machines": "Assets_Machines",
@@ -23,8 +23,8 @@ SHEET_MAP = {
 @st.cache_resource
 def get_client():
     creds_dict = dict(st.secrets["gcp_service_account"])
-    s1 = "https://googleapis.com"
-    s2 = "https://googleapis.com"
+    s1 = "https://www.googleapis.com/auth/spreadsheets"
+    s2 = "https://www.googleapis.com/auth/drive"
     creds = Credentials.from_service_account_info(creds_dict, scopes=[s1, s2])
     return gspread.authorize(creds)
 

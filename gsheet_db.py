@@ -18,6 +18,7 @@ SHEET_MAP = {
     "WorkOrders": "Work_Order",
     "Staff": "Staff_Assignment",
     "WorkOrder_Parts": "WO_SpareParts"
+    "Planned": "Planned_Hours"
 }
 
 @st.cache_resource

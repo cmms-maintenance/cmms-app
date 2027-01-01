@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import io
 from datetime import datetime, date
-from gsheet_db import read_sheet, update_row_by_id
+from gsheet_db import read_sheet, update_row_by_id, save_planned_hours_batch
 
 def render_reports_cloud(u):
     st.header("BÁO CÁO DOWNTIME, TỶ LỆ SẴN SÀNG & LÝ LỊCH MÁY")
@@ -13,16 +13,20 @@ def render_reports_cloud(u):
     except Exception:
         df_plan_h = pd.DataFrame()
 
-    tab1, tab2, tab3 = st.tabs(["📊 Thống kê theo Tháng / Năm", "📖 Sổ lý lịch sửa chữa từng máy", "📥 Xuất toàn bộ dữ liệu gốc"])
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "📊 Thống kê theo Tháng / Năm",
+        "⏱️ Nhập PlannedHours (65 máy)",
+        "📖 Sổ lý lịch sửa chữa từng máy",
+        "📥 Xuất toàn bộ dữ liệu gốc"
+    ])
 
     with tab1:
-        # 1. Chọn chế độ xem Theo Tháng hoặc Cả Năm
         c_mode, c_year, c_month = st.columns(3)
         view_mode = c_mode.selectbox("Kỳ báo cáo:", ["Theo Tháng", "Theo Năm"])
         
-        # Lấy danh sách năm từ dữ liệu
-        avail_years = [2025, 2026, 2027]
-        sel_year = c_year.selectbox("Chọn Năm:", avail_years, index=2 if datetime.now().year == 2027 else 1)
+        cur_y = datetime.now().year
+        avail_years = sorted(list(set([2025, 2026, 2027, cur_y, cur_y + 1])))
+        sel_year = c_year.selectbox("Chọn Năm:", avail_years, index=avail_years.index(cur_y))
         
         if view_mode == "Theo Tháng":
             sel_month = c_month.selectbox("Chọn Tháng:", list(range(1, 13)), index=datetime.now().month - 1)
@@ -33,7 +37,6 @@ def render_reports_cloud(u):
             target_cols = [f"{sel_year}-{m:02d}" for m in range(1, 13)]
             period_label = f"Nam_{sel_year}"
 
-        # 2. Bộ lọc Tổ sản xuất & Mã máy (All hoặc từng máy)
         c_dept, c_mach, c_sort = st.columns(3)
         dept_list = ["All"] + (sorted(df_m["Department"].astype(str).unique().tolist()) if not df_m.empty else [])
         sel_dept = c_dept.selectbox("Lọc theo Tổ:", dept_list)
@@ -44,7 +47,6 @@ def render_reports_cloud(u):
 
         mach_opts = ["All"] + ([f"{r['MachineID']} - {r['MachineName']}" for _, r in df_m_filtered.iterrows()] if not df_m_filtered.empty else [])
         sel_mach = c_mach.selectbox("Lọc theo Mã máy:", mach_opts)
-        
         sort_by = c_sort.selectbox("Sắp xếp theo:", ["Downtime giảm dần", "Availability tăng dần", "Mã máy (A-Z)"])
 
         if not df_m_filtered.empty:
@@ -52,7 +54,6 @@ def render_reports_cloud(u):
                 m_code = sel_mach.split(" - ")[0].strip()
                 df_m_filtered = df_m_filtered[df_m_filtered["MachineID"].astype(str).str.strip() == m_code]
 
-            # Tính tổng PlannedHours từ sheet Planned_Hours
             plan_map = {}
             if not df_plan_h.empty and "MachineID" in df_plan_h.columns:
                 valid_cols = [col for col in target_cols if col in df_plan_h.columns]
@@ -63,7 +64,6 @@ def render_reports_cloud(u):
 
             df_m_filtered["PlannedHours"] = df_m_filtered["MachineID"].astype(str).str.strip().map(plan_map).fillna(0)
 
-            # Lọc WorkOrders theo đúng Tháng hoặc Năm đã chọn
             df_wo_f = df_wo.copy() if not df_wo.empty else pd.DataFrame(columns=["MachineID", "DateTimeStart", "DowntimeHours"])
             if not df_wo_f.empty:
                 dt_series = pd.to_datetime(df_wo_f["DateTimeStart"], errors="coerce")
@@ -92,7 +92,6 @@ def render_reports_cloud(u):
                 how="left"
             ).fillna({"DowntimeHours": 0})
 
-            # Tính Availability (%) = (PlannedHours - DowntimeHours) * 100 / PlannedHours
             def calc_avail(row):
                 p = row["PlannedHours"]
                 d = row["DowntimeHours"]
@@ -102,7 +101,6 @@ def render_reports_cloud(u):
 
             df_rep["Availability (%)"] = df_rep.apply(calc_avail, axis=1)
 
-            # Áp dụng sắp xếp
             if sort_by == "Downtime giảm dần":
                 df_rep = df_rep.sort_values("DowntimeHours", ascending=False)
             elif sort_by == "Availability tăng dần":
@@ -112,7 +110,6 @@ def render_reports_cloud(u):
 
             st.dataframe(df_rep, use_container_width=True)
 
-            # Xuất Excel đúng dữ liệu đã lọc và sắp xếp
             out_rep = io.BytesIO()
             with pd.ExcelWriter(out_rep, engine="openpyxl") as writer:
                 df_rep.to_excel(writer, sheet_name="TongHop_Availability", index=False)
@@ -127,6 +124,49 @@ def render_reports_cloud(u):
             )
 
     with tab2:
+        st.subheader("⏱️ NHẬP GIỜ KẾ HOẠCH CHẠY MÁY (PLANNED HOURS)")
+        st.caption("Chọn Năm và Tháng (kể cả tháng mới hoặc năm mới) -> điền số giờ kế hoạch trực tiếp vào bảng bên dưới -> bấm Lưu. Hệ thống sẽ tự động thêm cột tháng mới lên Google Sheets.")
+        
+        if u["role"] in ["Admin", "Maintenance"] and not df_m.empty:
+            cp1, cp2, cp3 = st.columns(3)
+            cur_y = datetime.now().year
+            y_list = sorted(list(set([2025, 2026, 2027, cur_y, cur_y + 1])))
+            in_year = cp1.selectbox("Năm kế hoạch:", y_list, index=y_list.index(cur_y), key="in_y")
+            in_month = cp2.selectbox("Tháng kế hoạch:", list(range(1, 13)), index=datetime.now().month - 1, key="in_m")
+            default_h = cp3.number_input("Điền nhanh mặc định cho tất cả máy (giờ):", min_value=0.0, value=576.0, step=8.0)
+            
+            col_tag = f"{in_year}-{in_month:02d}"
+            
+            # Lấy dữ liệu đã có của tháng đó (nếu có)
+            existing_vals = {}
+            if not df_plan_h.empty and "MachineID" in df_plan_h.columns and col_tag in df_plan_h.columns:
+                for _, r in df_plan_h.iterrows():
+                    existing_vals[str(r["MachineID"]).strip()] = float(pd.to_numeric(r[col_tag], errors="coerce") or 0)
+
+            df_input = df_m[["MachineID", "MachineName", "Department"]].copy()
+            df_input["MachineID"] = df_input["MachineID"].astype(str).str.strip()
+            df_input["PlannedHours"] = df_input["MachineID"].map(existing_vals).fillna(default_h)
+
+            if st.button(f"🔄 Áp dụng mức {default_h} giờ cho toàn bộ 65 máy trong tháng {col_tag}"):
+                df_input["PlannedHours"] = default_h
+
+            edited_df = st.data_editor(
+                df_input,
+                disabled=["MachineID", "MachineName", "Department"],
+                use_container_width=True,
+                height=450,
+                key=f"editor_{col_tag}"
+            )
+
+            if st.button(f"💾 Lưu PlannedHours tháng {col_tag} lên Google Sheets", type="primary"):
+                with st.spinner(f"Đang cập nhật cột {col_tag} cho 65 máy..."):
+                    save_planned_hours_batch(col_tag, edited_df)
+                st.success(f"✅ Đã lưu thành công giờ kế hoạch tháng {col_tag} cho toàn bộ máy!")
+                st.rerun()
+        else:
+            st.info("Chỉ tài khoản Admin hoặc Maintenance mới có quyền nhập PlannedHours.")
+
+    with tab3:
         if not df_m.empty:
             m_sel = st.selectbox("Chọn máy cần xem sổ lý lịch:", [f"{r['MachineID']} - {r['MachineName']}" for _, r in df_m.iterrows()])
             mid = m_sel.split(" - ")[0].strip()
@@ -135,7 +175,7 @@ def render_reports_cloud(u):
             st.write(f"**Tổng số lần sửa chữa:** {len(m_wo)} lần | **Tổng giờ dừng máy tích lũy:** {tot_dt} giờ")
             st.dataframe(m_wo, use_container_width=True)
 
-    with tab3:
+    with tab4:
         st.write("Tải về toàn bộ dữ liệu gốc của tất cả các bảng trên Google Trang tính:")
         out_all = io.BytesIO()
         with pd.ExcelWriter(out_all, engine="openpyxl") as writer:
@@ -152,17 +192,16 @@ def render_plans_cloud(u):
     df_tk = read_sheet("Tasks")
     st.subheader("Danh sách Kế hoạch bảo trì (Maintenance_Plan)")
     st.dataframe(df_pl, use_container_width=True)
-
     if not df_pl.empty and u["role"] in ["Admin", "Maintenance"]:
-        with st.expander("✅ Cập nhật ngày bảo trì tiếp theo (Hoàn thành kỳ bảo dưỡng)"):
-            pl_opts = [f"{r['PlanID']} | {r['MachineID']} - {r['PlanName']}" for _, r in df_pl.iterrows()]
-            sel_pl = st.selectbox("Chọn kế hoạch vừa thực hiện xong:", pl_opts)
-            pid = sel_pl.split("|")[0].strip()
-            next_d = st.date_input("Chọn ngày bảo trì kỳ tiếp theo (NextDueDate):", value=date.today())
-            if st.button("Lưu cập nhật kỳ bảo trì"):
-                update_row_by_id("Plans", "PlanID", pid, {"NextDueDate": next_d.strftime("%Y-%m-%d"), "Status": "Active"})
-                st.success(f"Đã cập nhật lịch bảo trì tiếp theo cho {pid}!")
-                st.rerun()
-
+    with st.expander("✅ Cập nhật ngày bảo trì tiếp theo (Hoàn thành kỳ bảo dưỡng)"):
+        pl_opts = [f"{r['PlanID']} | {r['MachineID']} - {r['PlanName']}" for _, r in df_pl.iterrows()]
+        sel_pl = st.selectbox("Chọn kế hoạch vừa thực hiện xong:", pl_opts)
+        pid = sel_pl.split("|")[0].strip()
+        next_d = st.date_input("Chọn ngày bảo trì kỳ tiếp theo (NextDueDate):", value=date.today())
+        if st.button("Lưu cập nhật kỳ bảo trì"):
+            update_row_by_id("Plans", "PlanID", pid, {"NextDueDate": next_d.strftime("%Y-%m-%d"), "Status": "Active"})
+            st.success(f"Đã cập nhật lịch bảo trì tiếp theo cho {pid}!")
+            st.rerun()
     st.subheader("Chi tiết Hạng mục kiểm tra (Maintenance_Tasks)")
     st.dataframe(df_tk, use_container_width=True)
+    

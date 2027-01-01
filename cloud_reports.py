@@ -78,7 +78,7 @@ def render_reports_cloud(u):
                     valid_mids = df_m_filtered["MachineID"].astype(str).str.strip().tolist()
                     df_wo_f = df_wo_f[df_wo_f["MachineID"].astype(str).str.strip().isin(valid_mids)]
 
-                df_wo_f["DowntimeHours"] = pd.to_numeric(df_wo_f["DowntimeHours"], errors="coerce").fillna(0)
+                df_wo_f["DowntimeHours"] = pd.to_numeric(df_wo_f["DowntimeHours"].astype(str).str.replace(",", "."), errors="coerce").fillna(0)
                 dt_sum = df_wo_f.groupby("MachineID")["DowntimeHours"].sum().reset_index()
                 dt_sum["MachineID"] = dt_sum["MachineID"].astype(str).str.strip()
             else:
@@ -171,7 +171,7 @@ def render_reports_cloud(u):
             m_sel = st.selectbox("Chọn máy cần xem sổ lý lịch:", [f"{r['MachineID']} - {r['MachineName']}" for _, r in df_m.iterrows()])
             mid = m_sel.split(" - ")[0].strip()
             m_wo = df_wo[df_wo["MachineID"].astype(str).str.strip() == mid] if not df_wo.empty else pd.DataFrame()
-            tot_dt = round(pd.to_numeric(m_wo["DowntimeHours"], errors="coerce").fillna(0).sum(), 2) if not m_wo.empty else 0
+            tot_dt = round(pd.to_numeric(m_wo["DowntimeHours"].astype(str).str.replace(",", "."), errors="coerce").fillna(0).sum(), 2) if not m_wo.empty else 0
             st.write(f"**Tổng số lần sửa chữa:** {len(m_wo)} lần | **Tổng giờ dừng máy tích lũy:** {tot_dt} giờ")
             st.dataframe(m_wo, use_container_width=True)
 

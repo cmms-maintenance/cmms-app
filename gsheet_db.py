@@ -49,7 +49,7 @@ def get_sheet(sheet_name):
     real_name = SHEET_MAP.get(sheet_name, sheet_name)
     return get_client().open_by_key(SHEET_ID).worksheet(real_name)
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=120)
 def read_sheet(sheet_name):
     ws = get_sheet(sheet_name)
     return pd.DataFrame(ws.get_all_records())

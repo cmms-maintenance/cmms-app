@@ -1,6 +1,9 @@
 ﻿import streamlit as st
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+
+def get_vn_now():
+    return datetime.now(timezone(timedelta(hours=7)))
 from gsheet_db import read_sheet, append_row, update_cell_by_id, update_row_by_id, delete_row_by_id, upload_image_to_drive
 
 def render_parts_cloud(u):

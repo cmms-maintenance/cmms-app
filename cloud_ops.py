@@ -116,7 +116,7 @@ def render_workorders_cloud(u):
 
                 if st.form_submit_button("✅ Sửa xong & Chuyển Sản xuất nghiệm thu"):
                     if action.strip():
-                        end_dt = datetime.now()
+                        end_dt = get_vn_now()
                         try:
                             start_dt = datetime.strptime(str(row['DateTimeStart'])[:19], "%Y-%m-%d %H:%M:%S")
                             downtime = round(max((end_dt - start_dt).total_seconds() / 3600, 0), 2)
@@ -151,8 +151,8 @@ def render_workorders_cloud(u):
             action_txt = st.text_input("Biện pháp khắc phục *")
             if st.form_submit_button("Lưu lệnh sửa chữa"):
                 if issue_txt.strip() and action_txt.strip():
-                    now_s = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    wo_id = f"WO{datetime.now().strftime('%d%m%y-%H%M%S')}"
+                    now_s = get_vn_now().strftime("%Y-%m-%d %H:%M:%S")
+                    wo_id = f"WO{get_vn_now().strftime('%d%m%y-%H%M%S')}"
                     m_id = m_sel.split(" - ")[0].strip()
                     append_row("WorkOrders", [wo_id, "", "", m_id, u['id'], issue_txt, "", "", now_s, now_s, action_txt, dt_hours, "Closed"])
                     st.success(f"Đã tạo lệnh {wo_id}!")

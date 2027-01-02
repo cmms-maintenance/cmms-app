@@ -1,6 +1,9 @@
 import streamlit as st
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+
+def get_vn_now():
+    return datetime.now(timezone(timedelta(hours=7)))
 from gsheet_db import read_sheet, append_row, update_cell_by_id, upload_image_to_drive
 from cloud_assets import render_machines_cloud, render_staff_cloud
 from cloud_ops import render_parts_cloud, render_workorders_cloud
@@ -118,8 +121,8 @@ else:
                 if st.form_submit_button("Gửi phiếu báo hỏng"):
                     if issue.strip():
                         m_id = m_choice.split(" - ")[0].strip()
-                        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        req_id = f"WR{datetime.now().strftime('%d%m%y-%H%M%S')}"
+                        now_str = get_vn_now().strftime("%Y-%m-%d %H:%M:%S")
+                        req_id = f"WR{get_vn_now().strftime('%d%m%y-%H%M%S')}"
                         with st.spinner("Đang tải ảnh lên thư mục CMMS_Images..."):
                             img_link = upload_image_to_drive(img_file, f"{req_id}_before.jpg") if img_file else ""
                         append_row("WorkRequests", [req_id, m_id, u['id'], now_str, issue, img_link, priority, "Pending", "", notes])

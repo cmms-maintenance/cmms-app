@@ -108,7 +108,7 @@ else:
 
             tab_bao, tab_nghiemthu = st.tabs(["🚨 Tạo phiếu báo hỏng mới", "✅ Nghiệm thu sau sửa chữa (Bước 2)"])
 
-                with tab_bao:
+        with tab_bao:
             m_list = [f"{r['MachineID']} - {r['MachineName']} ({r['Department']})" for _, r in df_m.iterrows()] if not df_m.empty else []
             with st.form("req_form", clear_on_submit=True):
                 col1, col2 = st.columns(2)

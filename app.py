@@ -127,10 +127,39 @@ else:
                             img_link = upload_image_to_drive(img_file, f"{req_id}_before.jpg") if img_file else ""
                         append_row("WorkRequests", [req_id, m_id, u['id'], now_str, issue, img_link, priority, "Pending", "", notes])
                         update_cell_by_id("Machines", "MachineID", m_id, "Status", "Đang Hỏng")
-                        st.success(f"✅ Đã tạo phiếu {req_id} và lưu ảnh vào CMMS_Images!")
+
+                        zalo_text = (
+                            f"🚨 BÁO HỎNG THIẾT BỊ\n"
+                            f"- Máy: {m_choice}\n"
+                            f"- Mức độ: {priority}\n"
+                            f"- Người báo: {u['name']} ({u['id']})\n"
+                            f"- Thời gian: {now_str}\n"
+                            f"- Sự cố: {issue.strip()}\n"
+                            f"- Ghi chú: {notes.strip() if notes.strip() else 'Không có'}\n"
+                            f"👉 Mời tổ Bảo trì tiếp nhận xử lý!"
+                        )
+                        st.session_state["last_zalo_msg"] = zalo_text
+                        st.session_state["last_zalo_img"] = img_link
                         st.rerun()
                     else:
                         st.error("Vui lòng nhập mô tả sự cố!")
+
+            if st.session_state.get("last_zalo_msg"):
+                st.success("✅ Đã tạo phiếu báo hỏng thành công! Thực hiện 2 bước dưới để báo lên nhóm Zalo:")
+                st.code(st.session_state["last_zalo_msg"], language="text")
+                if st.session_state.get("last_zalo_img", "").startswith("http"):
+                    st.image(st.session_state["last_zalo_img"], caption="📸 Ảnh hiện trường đã lưu (Nhấn giữ ảnh để lưu/gửi kèm lên Zalo nếu cần)", width=280)
+                col_z1, col_z2 = st.columns([3, 1])
+                col_z1.link_button(
+                    "💬 MỞ NHÓM ZALO 15 THÀNH VIÊN ĐỂ DÁN & GỬI",
+                    "https://zalo.me/g/imqyvg293",
+                    type="primary",
+                    use_container_width=True
+                )
+                if col_z2.button("Đóng thông báo", use_container_width=True):
+                    del st.session_state["last_zalo_msg"]
+                    st.session_state.pop("last_zalo_img", None)
+                    st.rerun()
 
         with tab_nghiemthu:
             verify_df = df_req[df_req["Status"].astype(str) == "Pending Verification"] if not df_req.empty else pd.DataFrame()

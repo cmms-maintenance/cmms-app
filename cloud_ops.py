@@ -119,7 +119,7 @@ def render_workorders_cloud(u):
 
                 if st.form_submit_button("✅ Sửa xong & Chuyển Sản xuất nghiệm thu"):
                     if action.strip():
-                        end_dt = get_vn_now()
+                        end_dt = get_vn_now().replace(tzinfo=None)
                         try:
                             start_dt = datetime.strptime(str(row['DateTimeStart'])[:19], "%Y-%m-%d %H:%M:%S")
                             downtime = round(max((end_dt - start_dt).total_seconds() / 3600, 0), 2)
@@ -127,22 +127,54 @@ def render_workorders_cloud(u):
                             downtime = 0.0
 
                         wo_id = f"WO{end_dt.strftime('%d%m%y-%H%M%S')}"
+                        end_str = end_dt.strftime("%Y-%m-%d %H:%M:%S")
                         img2_link = upload_image_to_drive(img2_file, f"{wo_id}_after.jpg") if img2_file else ""
 
+                        part_used_str = "Không dùng vật tư"
                         if p_choice != "Không dùng vật tư" and p_qty > 0:
                             p_id = p_choice.split(" - ")[0].strip()
                             cur_qty = float(pd.to_numeric(df_p[df_p["PartID"].astype(str) == p_id]["Quantity"].values[0], errors="coerce") or 0)
                             update_cell_by_id("Parts", "PartID", p_id, "Quantity", max(cur_qty - p_qty, 0))
                             append_row("WorkOrder_Parts", [f"WOP-{end_dt.strftime('%H%M%S')}", wo_id, p_id, p_qty, ""])
+                            part_used_str = f"{p_choice.split(' (Tồn:')[0]} (SL: {p_qty})"
 
-                        append_row("WorkOrders", [wo_id, "", req_id, row['MachineID'], u['id'], row['IssueDescription'], row.get('Attachment', ''), img2_link, str(row['DateTimeStart']), end_dt.strftime("%Y-%m-%d %H:%M:%S"), action, downtime, "Closed"])
+                        append_row("WorkOrders", [wo_id, "", req_id, row['MachineID'], u['id'], row['IssueDescription'], row.get('Attachment', ''), img2_link, str(row['DateTimeStart']), end_str, action, downtime, "Closed"])
                         update_cell_by_id("WorkRequests", "RequestID", req_id, "Status", "Pending Verification")
-                        st.success(f"Đã lưu lệnh {wo_id} và chuyển sang chờ Sản xuất nghiệm thu!")
+
+                        zalo_wo_text = (
+                            f"✅ ĐÃ SỬA XONG - MỜI SẢN XUẤT NGHIỆM THU\n"
+                            f"- Máy: {row['MachineID']}\n"
+                            f"- Sự cố: {row['IssueDescription']}\n"
+                            f"- Biện pháp xử lý: {action.strip()}\n"
+                            f"- Vật tư thay thế: {part_used_str}\n"
+                            f"- Kỹ thuật thực hiện: {u['name']} ({u['id']})\n"
+                            f"- Thời gian xong: {end_str} (Dừng máy: {downtime} giờ)\n"
+                            f"👉 Mời tổ Sản xuất chạy thử & xác nhận nghiệm thu trên App!"
+                        )
+                        st.session_state["last_wo_zalo_msg"] = zalo_wo_text
+                        st.session_state["last_wo_zalo_img"] = img2_link
                         st.rerun()
                     else:
                         st.error("Vui lòng nhập biện pháp khắc phục!")
         else:
             st.info("Hiện không có phiếu báo hỏng nào đang chờ xử lý.")
+
+        if st.session_state.get("last_wo_zalo_msg"):
+            st.success("✅ Đã lưu lệnh sửa chữa! Thực hiện 2 bước dưới để báo Sản xuất nghiệm thu trên Zalo:")
+            st.code(st.session_state["last_wo_zalo_msg"], language="text")
+            if st.session_state.get("last_wo_zalo_img", "").startswith("http"):
+                st.image(st.session_state["last_wo_zalo_img"], caption="📸 Ảnh sau khi sửa chữa (Nhấn giữ ảnh để lưu/gửi kèm lên Zalo nếu cần)", width=280)
+            col_wz1, col_wz2 = st.columns([3, 1])
+            col_wz1.link_button(
+                "💬 MỞ NHÓM ZALO 15 THÀNH VIÊN ĐỂ DÁN & GỬI",
+                "https://zalo.me/g/imqyvg293",
+                type="primary",
+                use_container_width=True
+            )
+            if col_wz2.button("Đóng thông báo", key="close_wo_zalo", use_container_width=True):
+                del st.session_state["last_wo_zalo_msg"]
+                st.session_state.pop("last_wo_zalo_img", None)
+                st.rerun()
 
     with tab2:
         with st.form("wo_direct", clear_on_submit=True):
